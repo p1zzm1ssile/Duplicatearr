@@ -13,6 +13,8 @@ class ServiceError(Exception):
 STATUS = {
     "sonarr": ("/api/v3/system/status", "X-Api-Key"),
     "radarr": ("/api/v3/system/status", "X-Api-Key"),
+    "sonarr4k": ("/api/v3/system/status", "X-Api-Key"),
+    "radarr4k": ("/api/v3/system/status", "X-Api-Key"),
     "prowlarr": ("/api/v1/system/status", "X-Api-Key"),
     "seerr": ("/api/v1/status", "X-Api-Key"),
     "bazarr": ("/api/system/status", "X-API-KEY"),
@@ -21,7 +23,7 @@ STATUS = {
 }
 
 # Where each app keeps its API
-API = {"sonarr": "/api/v3", "radarr": "/api/v3", "prowlarr": "/api/v1", "seerr": "/api/v1"}
+API = {"sonarr": "/api/v3", "radarr": "/api/v3", "sonarr4k": "/api/v3", "radarr4k": "/api/v3", "prowlarr": "/api/v1", "seerr": "/api/v1"}
 
 
 class Service:

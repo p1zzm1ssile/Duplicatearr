@@ -90,7 +90,8 @@ def library(tmp_path_factory):
 def scanner(library, tmp_path, monkeypatch):
     config.update({"libraries": ", ".join(library), "compare_frames": True, "check_images": True, "recycle_days": 7})
     s = Scanner(Store(str(tmp_path / "test.db")))
-    tracked = {"season 02/the show s02e01 christmas special.mkv": "Sonarr", "season 02/the show s02e01 homesick.mkv": "Sonarr"}
+    tracked = {"the show (2019)/season 02/the show s02e01 christmas special.mkv": "Sonarr",
+               "the show (2019)/season 02/the show s02e01 homesick.mkv": "Sonarr"}
     monkeypatch.setattr(s, "tracked_files", lambda series_folders=(): tracked)
     s.scan()
     return s
@@ -243,3 +244,56 @@ def test_identical_files_of_any_type(tmp_path, monkeypatch):
     config.update({"check_all_files": False})
     s.scan()
     assert not [g for g in s.results()["groups"] if g["kind"] == "file"]
+
+
+def test_a_file_that_changed_since_the_scan_is_left_alone(scanner):
+    dune = groups(scanner)["Dune (2021)"]
+    smaller = next(f["path"] for f in dune["files"] if f["suggest"] == "remove")
+    with open(smaller, "ab") as f:  # Radarr upgraded it in place, say
+        f.write(b"upgraded")
+    message = scanner.recycle(dune["id"], [smaller])
+    assert "Moved 0 copies" in message and "changed since the scan" in message
+    assert os.path.exists(smaller)
+
+
+def test_episodes_with_the_same_name_in_different_shows_are_told_apart():
+    from core.scanner import owned_key, tracked_by
+    tracked = {owned_key("/tv/Show A", "/tv/Show A/Season 1/S01E01.mkv", "Season 1/S01E01.mkv"): "Sonarr"}
+    assert tracked_by(tracked, "/data/media/tv/Show A/Season 1/S01E01.mkv") == "Sonarr"
+    assert tracked_by(tracked, "/data/media/tv/Show B/Season 1/S01E01.mkv") == ""
+    # Without relativePath, and with a series that has no season folders
+    tracked = {owned_key("/tv/Show C/", "/tv/Show C/Show C - S01E01.mkv"): "Sonarr 4K",
+               owned_key("/movies/Dune (2021)", "/movies/Dune (2021)/Dune.mkv"): "Radarr"}
+    assert tracked_by(tracked, "/tv/Show C/Show C - S01E01.mkv") == "Sonarr 4K"
+    assert tracked_by(tracked, "/films/Dune (2021)/Dune.mkv") == "Radarr"
+    assert tracked_by(tracked, "/films/Dune (2021) 4K/Dune.mkv") == ""
+
+
+def test_a_second_radarr_and_sonarr_are_asked_too(scanner, monkeypatch):
+    from core import scanner as scanner_module
+
+    class Fake:
+        def __init__(self, label, answers):
+            self.label, self.answers, self.posted = label, answers, []
+
+        def call(self, method, path, body=None):
+            if method == "POST":
+                self.posted.append(body)
+                return None
+            return self.answers[path]
+
+    radarr = Fake("Radarr", {"/movie": [{"id": 1, "path": "/movies/Dune (2021)",
+                                        "movieFile": {"path": "/movies/Dune (2021)/Dune.mkv", "relativePath": "Dune.mkv"}}]})
+    radarr4k = Fake("Radarr 4K", {"/movie": [{"id": 2, "path": "/movies4k/Dune (2021) 4K",
+                                             "movieFile": {"path": "/movies4k/Dune (2021) 4K/Dune.mkv"}}]})
+    sonarr4k = Fake("Sonarr 4K", {"/series": [{"id": 3, "path": "/tv4k/Show"}],
+                                  "/episodefile?seriesId=3": [{"path": "/tv4k/Show/Season 1/S01E01.mkv"}]})
+    monkeypatch.setattr(scanner_module, "connected",
+                        lambda cfg: {"radarr": radarr, "radarr4k": radarr4k, "sonarr4k": sonarr4k})
+    tracked = scanner_module.Scanner.tracked_files(scanner, {"show"})
+    assert scanner_module.tracked_by(tracked, "/m/Dune (2021) 4K/Dune.mkv") == "Radarr 4K"
+    assert scanner_module.tracked_by(tracked, "/m/Dune (2021)/Dune.mkv") == "Radarr"
+    assert scanner_module.tracked_by(tracked, "/t/Show/Season 1/S01E01.mkv") == "Sonarr 4K"
+
+    scanner.rescan(["/m/Dune (2021) 4K/Dune.mkv"])
+    assert radarr4k.posted == [{"name": "RescanMovie", "movieId": 2}] and radarr.posted == []

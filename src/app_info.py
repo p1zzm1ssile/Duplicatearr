@@ -4,7 +4,7 @@ import os
 
 NAME = "Duplicatearr"
 SLUG = "duplicatearr"
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 PORT = 9894
 TAGLINE = 'Finds the same film, episode, poster or extra stored more than once in your library, even when the copies are different encodes, and helps you keep the best one. It can also find identical files of any type across your array.'
 
@@ -12,6 +12,10 @@ TAGLINE = 'Finds the same film, episode, poster or extra stored more than once i
 SERVICES = [
     ("radarr", "Radarr", 7878, 'Settings > General > Security in Radarr'),
     ("sonarr", "Sonarr", 8989, 'Settings > General > Security in Sonarr'),
+    ("radarr4k", "Radarr 4K", 7879, 'Settings > General > Security in your second Radarr, such as one for 4K. '
+                                    'Its copies are then kept like Radarr\'s.'),
+    ("sonarr4k", "Sonarr 4K", 8990, 'Settings > General > Security in your second Sonarr, such as one for 4K. '
+                                    'Its copies are then kept like Sonarr\'s.'),
     ("jellyfin", "Jellyfin", 8096, 'Dashboard > API Keys in Jellyfin'),
     ("plex", "Plex", 32400, 'Your Plex token. Plex\'s support article "Finding an authentication token" shows where to find it.'),
 ]

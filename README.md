@@ -38,7 +38,9 @@ each other.
 
 - The suggested copy is the best by resolution, then HDR and Dolby Vision, then audio channels, then size.
 - If Radarr or Sonarr is connected, the copy it tracks is kept instead, so removing the other never makes it download
-  again. You're told when the tracked copy isn't the best one.
+  again. You're told when the tracked copy isn't the best one. A second Radarr and Sonarr, such as 4K ones, can be
+  connected too.
+- A copy is only moved if it's the same file the scan saw. If Radarr or Sonarr has upgraded it since, it's left alone.
 - Hardlinked copies are marked: removing one frees no space until the torrent is gone.
 
 ### Posters, artwork and extras
@@ -85,7 +87,7 @@ backups, photos and so on, not just films and episodes.
 3. Map **Movies** to your movies folder, read/write. Map the same folder Radarr uses, so the paths match.
 4. Map **TV** to your tv folder, read/write. Map the same folder Sonarr uses, so the paths match.
 5. Start it, open the web UI (port 9894), and create your login with the setup code from the container's log.
-6. Check the library folders under **Settings > General**, and optionally connect Radarr and Sonarr (addresses start with `http://`).
+6. Check the library folders under **Settings > General**, and optionally connect Radarr and Sonarr, plus a second Radarr and Sonarr for 4K if you have them (addresses start with `http://`).
 7. Press **Scan now** on the Dashboard.
 
 ## Install with Docker

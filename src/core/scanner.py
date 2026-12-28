@@ -134,7 +134,7 @@ class Scanner:
                 return
             # Radarr and Sonarr keep one file per film or episode, so two tracked files are two different things:
             # specials that share an episode number, say
-            if sum(1 for f in files if tracked.get(track_key(f.path))) < 2:
+            if sum(1 for f in files if tracked_by(tracked, f.path)) < 2:
                 groups.append(self.compare(kind, key, title, files, tracked))
             self.state["done"] += 1
 
@@ -199,8 +199,9 @@ class Scanner:
         rows = []
         for f, info in zip(files, infos):
             rows.append({
-                "path": f.path, "size": f.size, "library": f.library, "links": f.links, "edition": f.edition,
-                "tracked": tracked.get(track_key(f.path), ""), "error": info.get("error", ""),
+                "path": f.path, "size": f.size, "mtime": modified(f.path), "library": f.library, "links": f.links,
+                "edition": f.edition,
+                "tracked": tracked_by(tracked, f.path), "error": info.get("error", ""),
                 "duration": info.get("duration", 0), "width": info.get("width", 0), "height": info.get("height", 0),
                 "hdr": info.get("hdr", ""), "codec": info.get("codec", ""), "audio": info.get("audio", ""),
                 "audio_profile": info.get("audio_profile", ""), "channels": info.get("channels", 0),
@@ -482,27 +483,31 @@ class Scanner:
         return groups, count, [p for p, _, _ in todo]
 
     def tracked_files(self, series_folders=()):
-        """{folder/file: "Radarr"} for the files Radarr and Sonarr track, matched on the last two path parts,
-        so it works whatever each container calls the folders. Sonarr is only asked about series_folders."""
+        """{key: "Radarr"} for the files each connected Radarr and Sonarr tracks. A key is the film's or series'
+        own folder and the file's path inside it, like "the show (2019)/season 01/s01e01.mkv", so it matches
+        whatever each container calls the folders above, and episodes that share a name in different shows don't
+        match each other. Look a file up with tracked_by(). Sonarr is only asked about series_folders."""
         tracked = {}
         services = connected(config)
-        if "radarr" in services:
+        for key, service in arrs(services, "radarr"):
             try:
-                for movie in services["radarr"].call("GET", "/movie"):
-                    path = (movie.get("movieFile") or {}).get("path")
-                    if path:
-                        tracked[track_key(path)] = "Radarr"
+                for movie in service.call("GET", "/movie"):
+                    movie_file = movie.get("movieFile") or {}
+                    if movie_file.get("path"):
+                        tracked[owned_key(movie.get("path", ""), movie_file["path"],
+                                          movie_file.get("relativePath"))] = service.label
             except ServiceError as e:
-                logger.warning(f"Couldn't ask Radarr which files it tracks: {e}")
-        if "sonarr" in services:
+                logger.warning(f"Couldn't ask {service.label} which files it tracks: {e}")
+        for key, service in arrs(services, "sonarr"):
             try:
-                sonarr = services["sonarr"]
-                for series in sonarr.call("GET", "/series"):
+                for series in service.call("GET", "/series"):
                     if os.path.basename(series.get("path", "").rstrip("/")).lower() in series_folders:
-                        for ef in sonarr.call("GET", f"/episodefile?seriesId={series['id']}"):
-                            tracked[track_key(ef.get("path", ""))] = "Sonarr"
+                        for ef in service.call("GET", f"/episodefile?seriesId={series['id']}"):
+                            if ef.get("path"):
+                                tracked[owned_key(series.get("path", ""), ef["path"],
+                                                  ef.get("relativePath"))] = service.label
             except ServiceError as e:
-                logger.warning(f"Couldn't ask Sonarr which files it tracks: {e}")
+                logger.warning(f"Couldn't ask {service.label} which files it tracks: {e}")
         return tracked
 
     # Removing and restoring
@@ -543,10 +548,15 @@ class Scanner:
     def _recycle_one(self, path, row, title, kind):
         if not os.path.isfile(path):
             raise OSError(2, "It's no longer there")
+        # The list is from the last scan. If Radarr or Sonarr has since upgraded the file at this path, the file
+        # here now is a different one, maybe the one to keep, so leave it alone
+        st = os.stat(path)
+        if ("size" in row and st.st_size != row["size"]) or (row.get("mtime") and abs(st.st_mtime - row["mtime"]) >= 1):
+            raise OSError(16, "It's changed since the scan, so it was left alone. Scan again")
         library = row.get("library") or next((l for l in config.split_labels(config.libraries)
                                               if path.startswith(l.rstrip("/") + "/")), os.path.dirname(path))
         sidecars = sidecars_of(path) if kind in ("movie", "episode") else []
-        size = os.path.getsize(path)
+        size = st.st_size
         if config.recycle_days == 0:
             for p in [path] + sidecars:
                 os.remove(p)
@@ -608,17 +618,20 @@ class Scanner:
         services = connected(config)
         folders = {os.path.basename(os.path.dirname(p)).lower() for p in paths}
         series_folders = {p.split("/")[-3].lower() if len(p.split("/")) > 3 else "" for p in paths} | folders
-        try:
-            if "radarr" in services:
-                for movie in services["radarr"].call("GET", "/movie"):
+        for _, service in arrs(services, "radarr"):
+            try:
+                for movie in service.call("GET", "/movie"):
                     if os.path.basename(movie.get("path", "").rstrip("/")).lower() in folders:
-                        services["radarr"].call("POST", "/command", {"name": "RescanMovie", "movieId": movie["id"]})
-            if "sonarr" in services:
-                for series in services["sonarr"].call("GET", "/series"):
+                        service.call("POST", "/command", {"name": "RescanMovie", "movieId": movie["id"]})
+            except ServiceError as e:
+                logger.warning(f"Couldn't ask {service.label} to rescan: {e}")
+        for _, service in arrs(services, "sonarr"):
+            try:
+                for series in service.call("GET", "/series"):
                     if os.path.basename(series.get("path", "").rstrip("/")).lower() in series_folders:
-                        services["sonarr"].call("POST", "/command", {"name": "RescanSeries", "seriesId": series["id"]})
-        except ServiceError as e:
-            logger.warning(f"Couldn't ask Radarr or Sonarr to rescan: {e}")
+                        service.call("POST", "/command", {"name": "RescanSeries", "seriesId": series["id"]})
+            except ServiceError as e:
+                logger.warning(f"Couldn't ask {service.label} to rescan: {e}")
 
 
 # Helpers
@@ -657,9 +670,42 @@ def recycle_root(path, root, libraries):
     return os.path.join(root, relative[0]) if len(relative) > 1 else root
 
 
-def track_key(path):
-    parts = path.replace("\\", "/").rstrip("/").split("/")
-    return "/".join(parts[-2:]).lower()
+def modified(path):
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return 0
+
+
+def arrs(services, kind):
+    """[(key, Service)] for each connected Radarr (kind "radarr") or Sonarr, the 4K one included."""
+    return [(key, services[key]) for key in (kind, kind + "4k") if key in services]
+
+
+def path_parts(path):
+    return [p for p in path.replace("\\", "/").lower().split("/") if p]
+
+
+def owned_key(folder, path, relative=None):
+    """The key for a file Radarr or Sonarr tracks: its film's or series' folder name, then its path inside that
+    folder."""
+    folder_name = (path_parts(folder) or [""])[-1]
+    inside = path_parts(relative) if relative else []
+    if not inside:
+        parts, base = path_parts(path), path_parts(folder)
+        inside = parts[len(base):] if base and parts[:len(base)] == base else parts[-1:]
+    return "/".join([folder_name] + inside)
+
+
+def tracked_by(tracked, path):
+    """Which app tracks path ("Radarr", "Sonarr 4K"...), or "". The end of the path has to match a whole key, which
+    always starts with the film's or series' own folder, so the same file name in another show never matches."""
+    parts = path_parts(path)
+    for depth in range(2, min(len(parts), 8) + 1):
+        hit = tracked.get("/".join(parts[-depth:]))
+        if hit:
+            return hit
+    return ""
 
 
 def media_folder(f):

@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+- **A copy is only removed if it's the file the scan saw.** Removing works from the last scan's list. If Radarr or
+  Sonarr had upgraded a file at the same path since then, the new file could be the one moved. Its size and time are
+  now checked first, and a file that's changed is left alone with a note to scan again.
+- **Episodes Sonarr tracks are matched by their series.** A file was matched to Radarr or Sonarr by just its folder
+  and name, so `Season 1/S01E01.mkv` looked the same in every show and the wrong copy could count as the tracked one.
+  The film's or series' own folder is now part of the match.
+- **A second Radarr and Sonarr, such as 4K ones.** New Radarr 4K and Sonarr 4K tabs in Settings. Copies they track are
+  kept like Radarr's and Sonarr's, so a 4K copy is no longer ticked for removal and then downloaded again, and they're
+  asked to rescan after a removal.
 - **Identical files of any type.** A new setting, off by default, finds exact copies of any file (downloads, ISOs,
   backups, photos) in your libraries and any other folders you add, such as the whole array mapped to `/array`. Only
   files that share a size are read, whole-file checks are cached, and `appdata`, `system`, `domains`, hidden folders

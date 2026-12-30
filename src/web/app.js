@@ -131,10 +131,19 @@ function runtime(seconds) {
   return h ? `${h} h ${m} min` : `${m} min`;
 }
 
+// The same rule as resolution() in core/scanner.py: a film wider than 16:9 is shorter than its class
+// (a 2.39:1 4K film is 3840x1608), so the width counts as well.
+function resolution(w, h) {
+  if (h >= 2000 || w >= 3200) return "2160p";
+  if (h >= 1000 || w >= 1800) return "1080p";
+  if (h >= 700 || w >= 1200) return "720p";
+  return `${h}p`;
+}
+
 function quality(f) {
   if (f.error) return f.error;
   const parts = [];
-  if (f.height) parts.push(f.height >= 2000 ? "2160p" : f.height >= 1000 ? "1080p" : f.height >= 700 ? "720p" : `${f.height}p`);
+  if (f.height) parts.push(resolution(f.width || 0, f.height));
   else if (f.width) parts.push(`${f.width}×${f.height}`);
   if (f.hdr) parts.push(f.hdr);
   if (f.codec) parts.push(f.codec.toUpperCase());

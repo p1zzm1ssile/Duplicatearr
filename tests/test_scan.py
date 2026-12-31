@@ -297,3 +297,17 @@ def test_a_second_radarr_and_sonarr_are_asked_too(scanner, monkeypatch):
 
     scanner.rescan(["/m/Dune (2021) 4K/Dune.mkv"])
     assert radarr4k.posted == [{"name": "RescanMovie", "movieId": 2}] and radarr.posted == []
+
+
+def test_wide_films_get_the_resolution_of_their_width():
+    from core.scanner import resolution, score
+    assert resolution(3840, 1608) == 2160  # 2.39:1 4K
+    assert resolution(3840, 2160) == 2160
+    assert resolution(1920, 800) == 1080
+    assert resolution(1280, 536) == 720
+    assert resolution(2560, 1440) == 1080
+    assert resolution(640, 480) == 480
+    wide_4k = {"width": 3840, "height": 1608, "hdr": "HDR10", "size": 1}
+    tall_4k = {"width": 3840, "height": 2160, "hdr": "", "size": 2}
+    assert score(wide_4k) > score(tall_4k)  # both 4K, so HDR decides
+    assert score(wide_4k) > score({"width": 1920, "height": 1080, "hdr": "DV", "size": 3})

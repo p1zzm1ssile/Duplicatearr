@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- **Wide films show the right resolution.** A film wider than 16:9 is shorter than its class, so a 2.39:1 4K film
+  (3840x1608) was shown as 1080p and a 1920x800 one as 720p. The width now counts as well. Copies of the same class
+  are then ranked by HDR, audio and size, so a 4K HDR copy isn't passed over for a slightly taller 4K one without HDR.
+
 ## 0.3.0
 
 - **A copy is only removed if it's the file the scan saw.** Removing works from the last scan's list. If Radarr or

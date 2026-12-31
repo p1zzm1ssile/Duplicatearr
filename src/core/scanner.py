@@ -714,9 +714,25 @@ def media_folder(f):
     return os.path.join(f.library, relative[0]) if len(relative) > 1 else f.library
 
 
+def resolution(width, height):
+    """The picture's class: 2160, 1080 or 720, or its height below that.
+
+    Films wider than 16:9 are shorter than their class (a 2.39:1 4K film is 3840x1608), so the width counts as well.
+    The same rule labels files on the Dashboard (quality() in web/app.js).
+    """
+    if height >= 2000 or width >= 3200:
+        return 2160
+    if height >= 1000 or width >= 1800:
+        return 1080
+    if height >= 700 or width >= 1200:
+        return 720
+    return height
+
+
 def score(row):
     """Higher is better: resolution, then HDR, then audio channels, then size."""
-    return (row.get("height", 0) // 100, HDR_RANK.get(row.get("hdr", ""), 0), row.get("channels", 0), row.get("size", 0))
+    return (resolution(row.get("width", 0), row.get("height", 0)), HDR_RANK.get(row.get("hdr", ""), 0),
+            row.get("channels", 0), row.get("size", 0))
 
 
 def sidecars_of(video):
